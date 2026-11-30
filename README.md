@@ -122,7 +122,7 @@ One small native daemon (`yielding-agentw.exe`, ~0.1% CPU) with a tray icon.
 - **Focus**: `EVENT_SYSTEM_FOREGROUND` hook; only governed windows that took focus without recent input.
 - **Audio**: WASAPI session notifications; each agent audio session is muted once (unmute it in the volume
   mixer and it stays unmuted).
-- **Hooks**: `yielding-agent hook <event>` reads the daemon's state file and prints hook JSON. Sessions get the
+- **Hooks**: `yielding-agent hook <event>` reads the running daemon's state (shared memory) and prints hook JSON. Sessions get the
   mode at SessionStart, and again after a prompt or a tool call (PostToolUse) whenever it changed since they
   were last told, since leaving the PC does not send a prompt. If you leave while Claude is writing without
   tool calls, its Stop hook blocks the end of that turn once so it can re-decide with the new mode (Claude Code
