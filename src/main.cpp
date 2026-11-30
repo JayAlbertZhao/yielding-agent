@@ -80,7 +80,12 @@ int cmd_mode(const std::wstring& arg) {
 int cmd_status() {
     bool alive = daemon_alive();
     State s;
-    if (alive && !read_live_state(&s)) return out("daemon: running, but publishes no state (older version; reinstall)\n"), 1;
+    bool live = false;
+    for (int i = 0; alive && !live && i < 50; ++i) {  // a starting daemon publishes within a few seconds
+        live = read_live_state(&s);
+        if (!live) Sleep(100);
+    }
+    if (alive && !live) return out("daemon: running, but publishes no state (older version; reinstall)\n"), 1;
     if (!alive) s = read_state();
     char line[256];
     snprintf(line, sizeof line, "daemon: %s\nmode: %s (override %s)\n", alive ? "running" : "not running",
@@ -112,7 +117,7 @@ int cmd_hook(const std::wstring& arg) {
     if (!parse_hook_event(arg, &ev)) return 0;
     State s;
     if (daemon_alive()) {
-        if (!read_live_state(&s)) return 0;  // an older daemon: say nothing rather than guess
+        if (!read_live_state(&s)) return 0;  // starting, or an older daemon: say nothing rather than guess
     } else {
         State stale = read_state();
         if (stale.running || !stale.suspended.empty()) recover_from_state(true);

@@ -12,8 +12,11 @@
 namespace yielding {
 
 constexpr wchar_t kMutexName[] = L"Local\\yielding-agent-daemon";
-constexpr wchar_t kStateSection[] = L"Local\\yielding-agent-state";  // live State text, written by the daemon
-constexpr size_t kStateSectionSize = 4096;
+// Live State, written by the daemon: a LONG sequence number (odd while a write is in progress, 0 before the
+// first one) followed by NUL-terminated serialize_state() text.
+constexpr wchar_t kStateSection[] = L"Local\\yielding-agent-state";
+constexpr size_t kStateSectionSize = 65536;
+constexpr size_t kStateTextOffset = 8;
 constexpr wchar_t kWindowClass[] = L"YieldingAgentWnd";
 constexpr UINT kMsgOverride = WM_APP + 1;  // wParam = (WPARAM)Override
 constexpr wchar_t kVersion[] = L"0.1.1";
@@ -48,7 +51,7 @@ bool write_file_atomic(const std::wstring& path, const std::string& data);
 State read_state();
 void write_state(const State& s);
 bool daemon_alive();
-// The running daemon's current State. False when no daemon publishes one (stopped, or an older version).
+// The running daemon's current State. False when none is published (stopped, still starting, or an older version).
 bool read_live_state(State* out);
 
 uint64_t process_create_time(HANDLE h);

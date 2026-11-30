@@ -68,9 +68,12 @@ void save_state(Daemon& d, bool running) {
     }
     for (auto& [top, h] : d.held) s.suspended.insert(s.suspended.end(), h.members.begin(), h.members.end());
     std::string text = serialize_state(s);
-    if (d.live && text != d.last_state && text.size() < kStateSectionSize) {
-        memcpy(d.live, text.data(), text.size());
-        d.live[text.size()] = 0;
+    if (d.live && text != d.last_state && text.size() < kStateSectionSize - kStateTextOffset) {
+        volatile LONG* seq = (volatile LONG*)d.live;
+        InterlockedIncrement(seq);  // odd: readers retry
+        memcpy(d.live + kStateTextOffset, text.data(), text.size());
+        d.live[kStateTextOffset + text.size()] = 0;
+        InterlockedIncrement(seq);
     }
     uint64_t now = GetTickCount64();
     // Periodic rewrite too: a hook that wrongly judged the daemon dead may have overwritten the file.

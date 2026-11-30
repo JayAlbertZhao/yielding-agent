@@ -38,9 +38,12 @@ std::wstring home_dir() {
     }
     GetEnvironmentVariableW(L"USERPROFILE", buf, MAX_PATH);
     std::wstring dir = std::wstring(buf) + L"\\.yielding-agent";
-    if (CreateDirectoryW(dir.c_str(), nullptr)) {  // first run: keep the config of the 0.1.0 home
+    if (CreateDirectoryW(dir.c_str(), nullptr)) {
+        // First run: carry over the 0.1.0 home's config, and its state so a crash left there is still recovered.
         GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
-        CopyFileW((std::wstring(buf) + L"\\yielding-agent\\config.ini").c_str(), (dir + L"\\config.ini").c_str(), TRUE);
+        std::wstring old = std::wstring(buf) + L"\\yielding-agent\\";
+        for (const wchar_t* f : {L"config.ini", L"state.ini"})
+            CopyFileW((old + f).c_str(), (dir + L"\\" + f).c_str(), TRUE);
     }
     return dir;
 }
@@ -190,10 +193,19 @@ bool read_live_state(State* out) {
     const char* view = (const char*)MapViewOfFile(m, FILE_MAP_READ, 0, 0, kStateSectionSize);
     std::string text;
     if (view) {
-        // The daemon may be rewriting it; a torn copy differs from the next one.
-        for (int i = 0; i < 5 && text.empty(); ++i) {
-            std::string a(view, strnlen(view, kStateSectionSize)), b(view, strnlen(view, kStateSectionSize));
-            if (a == b) text = a;
+        volatile LONG* seq = (volatile LONG*)view;
+        const char* body = view + kStateTextOffset;
+        for (int i = 0; i < 100 && text.empty(); ++i) {
+            LONG before = *seq;
+            if (before == 0) break;  // nothing written yet
+            if (before & 1) {        // a write is in progress
+                Sleep(0);
+                continue;
+            }
+            MemoryBarrier();
+            std::string copy(body, strnlen(body, kStateSectionSize - kStateTextOffset));
+            MemoryBarrier();
+            if (*seq == before) text = copy;
         }
         UnmapViewOfFile(view);
     }
