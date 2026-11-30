@@ -12,9 +12,11 @@
 namespace yielding {
 
 constexpr wchar_t kMutexName[] = L"Local\\yielding-agent-daemon";
+constexpr wchar_t kStateSection[] = L"Local\\yielding-agent-state";  // live State text, written by the daemon
+constexpr size_t kStateSectionSize = 4096;
 constexpr wchar_t kWindowClass[] = L"YieldingAgentWnd";
 constexpr UINT kMsgOverride = WM_APP + 1;  // wParam = (WPARAM)Override
-constexpr wchar_t kVersion[] = L"0.1.0";
+constexpr wchar_t kVersion[] = L"0.1.1";
 
 struct Config {
     int idle_minutes = 30;
@@ -29,7 +31,9 @@ struct Config {
     int tick_ms = 2000;
 };
 
-std::wstring home_dir();  // %YIELDING_AGENT_HOME% or %LOCALAPPDATA%\yielding-agent (created)
+// %YIELDING_AGENT_HOME% or %USERPROFILE%\.yielding-agent (created). Kept out of AppData: packaged apps such as
+// the Claude desktop app redirect their children's AppData writes, so both sides would see different files.
+std::wstring home_dir();
 std::wstring path_in_home(const wchar_t* name);
 std::wstring exe_dir();
 std::wstring lower(std::wstring s);
@@ -44,6 +48,8 @@ bool write_file_atomic(const std::wstring& path, const std::string& data);
 State read_state();
 void write_state(const State& s);
 bool daemon_alive();
+// The running daemon's current State. False when no daemon publishes one (stopped, or an older version).
+bool read_live_state(State* out);
 
 uint64_t process_create_time(HANDLE h);
 

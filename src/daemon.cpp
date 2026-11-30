@@ -43,6 +43,7 @@ struct Daemon {
     HWINEVENTHOOK fg_hook = nullptr;
     UINT taskbar_created = 0;
     std::string last_state;
+    char* live = nullptr;  // kStateSection view: what hooks and `status` read
 };
 
 Daemon* g_d = nullptr;
@@ -67,6 +68,10 @@ void save_state(Daemon& d, bool running) {
     }
     for (auto& [top, h] : d.held) s.suspended.insert(s.suspended.end(), h.members.begin(), h.members.end());
     std::string text = serialize_state(s);
+    if (d.live && text != d.last_state && text.size() < kStateSectionSize) {
+        memcpy(d.live, text.data(), text.size());
+        d.live[text.size()] = 0;
+    }
     uint64_t now = GetTickCount64();
     // Periodic rewrite too: a hook that wrongly judged the daemon dead may have overwritten the file.
     if (text != d.last_state || now - d.last_state_write >= kFullRecheckMs) {
@@ -387,9 +392,12 @@ void prune_session_files() {
 int run_daemon() {
     HANDLE mutex = CreateMutexW(nullptr, FALSE, kMutexName);
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 2;
+    HANDLE section = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, (DWORD)kStateSectionSize,
+                                        kStateSection);
 
     static Daemon d;
     g_d = &d;
+    if (section) d.live = (char*)MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, kStateSectionSize);
     d.cfg = load_config();
     SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);  // stay responsive under load
     recover_from_state(false);

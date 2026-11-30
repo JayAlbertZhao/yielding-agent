@@ -90,8 +90,9 @@ $ya = "$env:LOCALAPPDATA\Programs\yielding-agent\yielding-agent.exe"
 & $ya start
 ```
 
-Config: `%LOCALAPPDATA%\yielding-agent\config.ini` (written with defaults on first run; restart the daemon after
-editing). Log: `yielding-agent.log` in the same folder.
+Config: `%USERPROFILE%\.yielding-agent\config.ini` (written with defaults on first run; restart the daemon after
+editing). Log: `yielding-agent.log` in the same folder. Set `YIELDING_AGENT_HOME` to use another folder; keep it
+out of AppData, which packaged apps such as the Claude desktop app redirect for the processes they start.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -139,6 +140,8 @@ One small native daemon (`yielding-agentw.exe`, ~0.1% CPU) with a tray icon.
 - Input injected by automation (including agent computer use) counts as presence.
 - Windows hosted by Windows Terminal belong to the terminal, not to the agent, and are not focus-guarded.
 - Audio devices connected after the daemon started are not watched until it restarts.
+- Run `install` and `start` from a normal shell or the Startup shortcut. A daemon started from inside the Claude
+  desktop app is stopped when the app exits or updates.
 
 ## Uninstall
 

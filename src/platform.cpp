@@ -32,14 +32,16 @@ std::wstring wide(const std::string& s) {
 
 std::wstring home_dir() {
     wchar_t buf[MAX_PATH];
-    std::wstring dir;
     if (GetEnvironmentVariableW(L"YIELDING_AGENT_HOME", buf, MAX_PATH)) {
-        dir = buf;
-    } else {
-        GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
-        dir = std::wstring(buf) + L"\\yielding-agent";
+        CreateDirectoryW(buf, nullptr);
+        return buf;
     }
-    CreateDirectoryW(dir.c_str(), nullptr);
+    GetEnvironmentVariableW(L"USERPROFILE", buf, MAX_PATH);
+    std::wstring dir = std::wstring(buf) + L"\\.yielding-agent";
+    if (CreateDirectoryW(dir.c_str(), nullptr)) {  // first run: keep the config of the 0.1.0 home
+        GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
+        CopyFileW((std::wstring(buf) + L"\\yielding-agent\\config.ini").c_str(), (dir + L"\\config.ini").c_str(), TRUE);
+    }
     return dir;
 }
 
@@ -179,6 +181,25 @@ bool daemon_alive() {
     HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, kMutexName);
     if (!m) return false;
     CloseHandle(m);
+    return true;
+}
+
+bool read_live_state(State* out) {
+    HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, kStateSection);
+    if (!m) return false;
+    const char* view = (const char*)MapViewOfFile(m, FILE_MAP_READ, 0, 0, kStateSectionSize);
+    std::string text;
+    if (view) {
+        // The daemon may be rewriting it; a torn copy differs from the next one.
+        for (int i = 0; i < 5 && text.empty(); ++i) {
+            std::string a(view, strnlen(view, kStateSectionSize)), b(view, strnlen(view, kStateSectionSize));
+            if (a == b) text = a;
+        }
+        UnmapViewOfFile(view);
+    }
+    CloseHandle(m);
+    if (text.empty()) return false;
+    *out = parse_state(text);
     return true;
 }
 
